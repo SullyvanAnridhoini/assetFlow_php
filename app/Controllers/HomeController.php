@@ -16,7 +16,7 @@ class HomeController extends BaseController
                 'code' => 'M1',
                 'titre' => 'Référencement',
                 'description' => 'Enregistrement initial des équipements, caractéristiques techniques, valeur d’achat et génération du code d’inventaire.',
-                'route' => 'assets',
+                'route' => 'form',
             ],
             [
                 'code' => 'M2',
@@ -87,6 +87,13 @@ class HomeController extends BaseController
             'pageTitle' => 'Inventaire du Parc Matériel',
             'dbConnected' => $dbConnected,
             'assets' => $assets,
+        ]);
+    }
+
+    public function form(): void
+    {
+        $this->render('form/index', [
+            'pageTitle' => 'Inventaire du Parc Matériel',
         ]);
     }
 }
