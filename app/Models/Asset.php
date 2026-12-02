@@ -64,7 +64,7 @@ class Asset extends BaseModel
         $sql = "UPDATE assets SET statut = 'rebut', motif_rebut = :motif WHERE id = :id";
         
         $stmt = $this->db->prepare($sql);
-        $stmt->bindValue(':motif', $motif_rebut, PDO::PARAM_INT);
+        $stmt->bindValue(':motif', $motif_rebut, PDO::PARAM_STR);
         $stmt->bindValue(':id', $id, PDO::PARAM_INT);
         
         return $stmt->execute();
