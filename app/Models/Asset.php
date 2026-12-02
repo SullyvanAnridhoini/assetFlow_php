@@ -58,4 +58,15 @@ class Asset extends BaseModel
         $asset = $stmt->fetch();
         return $asset ?: null;
     }
+
+    public function archiveById(int $id, string $motif_rebut): bool
+    {
+        $sql = "UPDATE assets SET statut = 'rebut', motif_rebut = :motif WHERE id = :id";
+        
+        $stmt = $this->db->prepare($sql);
+        $stmt->bindValue(':motif', $motif_rebut, PDO::PARAM_INT);
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+        
+        return $stmt->execute();
+    }
 }

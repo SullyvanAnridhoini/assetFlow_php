@@ -89,10 +89,71 @@ class HomeController extends BaseController
             'assets' => $assets,
         ]);
     }
+
     public function form(): void
     {
-        $this->render('assets/index', [
+        $this->render('form/index', [
             'pageTitle' => 'Formulaire',
+        ]);
+    }
+
+    public function view(): void
+    {
+        $dbConnected = false;
+        $asset = null;
+        $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+
+        try {
+            if (Database::isConnected()) {
+                $dbConnected = true;
+                if ($id > 0) {
+                    $assetModel = new Asset();
+                    $asset = $assetModel->findById($id);
+                }
+            }
+        } catch (PDOException $e) {
+            $dbConnected = false;
+        }
+
+        $this->render('view/index', [
+            'pageTitle' => 'Caractéristiques produit',
+            'dbConnected' => $dbConnected,
+            'asset' => $asset,
+        ]);
+    }
+
+    public function modify(): void
+    {
+        $dbConnected = false;
+        $asset = null;
+        $id = isset($_GET['id']) ? (int) $_GET['id'] : 0;
+
+        try {
+            if (Database::isConnected()) {
+                $dbConnected = true;
+                $assetModel = new Asset();
+
+                if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+                    $postId = isset($_GET['id']) ? (int) $_GET['id'] : $id;
+                    $motif = trim($_POST['motif_rebut'] ?? 'Aucune raison spécifiée');
+
+                    if ($postId > 0 && $motif !== '') {
+                        $assetModel->archiveById($postId, $motif);
+                        header('Location: /assets');
+                        exit;
+                    }
+                }
+                if ($id > 0) {
+                    $asset = $assetModel->findById($id);
+                }
+            }
+        } catch (PDOException $e) {
+            $dbConnected = false;
+        }   
+        $this->render('modify/index', [
+            'dbConnected' => $dbConnected,
+            'pageTitle' => 'Formulaire',
+            'asset' => $asset,
         ]);
     }
 }

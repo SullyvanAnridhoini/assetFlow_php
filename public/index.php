@@ -56,6 +56,18 @@ try {
             $controller->form();
             break;
 
+        case 'view':
+        case 'informations':
+            $controller = new \App\Controllers\HomeController();
+            $controller->view();
+            break;
+
+        case 'modify':
+        case 'management':
+            $controller = new \App\Controllers\HomeController();
+            $controller->modify();
+            break;
+
         default:
             http_response_code(404);
             $pageTitle = 'Page non trouvée (404)';

@@ -7,7 +7,7 @@
                 Rajouter des objets
             </h1>
             <p class="text-sm text-slate-500 mt-1">
-                Rajouter objets
+                Rajouter objets sullyvan
             </p>
         </div>
 
