@@ -80,7 +80,40 @@ try {
         }
     }
 
-    echo "OK : Test fonctionnel HTTP réussi ({$url} -> HTTP {$statusCode}, types vérifiés).\n";
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 5,
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => http_build_query([
+            'code_inventaire' => 'AST-12',
+            'designation' => "<script>alert('XSS')</script>",
+            'type' => 'laptop',
+            'date_achat' => '2026-11-15',
+            'valeur_achat' => '-10',
+        ]),
+    ]);
+    $postBody = (string) curl_exec($ch);
+    $postStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($postStatus !== 200) {
+        throw new RuntimeException("POST invalide : HTTP 200 attendu, obtenu {$postStatus}");
+    }
+    if (!str_contains($postBody, 'format AST-00000')) {
+        throw new RuntimeException("POST invalide : l'erreur sur le code n'est pas affichée.");
+    }
+    if (!str_contains($postBody, 'strictement positif')) {
+        throw new RuntimeException("POST invalide : l'erreur sur la valeur n'est pas affichée.");
+    }
+    if (str_contains($postBody, "<script>alert('XSS')</script>")) {
+        throw new RuntimeException("Faille XSS : la désignation est affichée sans échappement.");
+    }
+    if (!str_contains($postBody, '&lt;script&gt;')) {
+        throw new RuntimeException("La désignation saisie n'est pas réaffichée de façon échappée.");
+    }
+
+    echo "OK : Test fonctionnel HTTP réussi ({$url} -> GET 200, POST invalide 200 avec erreurs, XSS échappé).\n";
     exit(0);
 } catch (Throwable $e) {
     fwrite(STDERR, "ÉCHEC : " . $e->getMessage() . "\n");

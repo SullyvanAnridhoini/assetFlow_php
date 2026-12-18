@@ -5,6 +5,7 @@ namespace App\Controllers;
 
 use App\Config\Database;
 use App\Models\Asset;
+use App\Services\AssetValidator;
 use PDOException;
 
 class HomeController extends BaseController
@@ -92,8 +93,38 @@ class HomeController extends BaseController
 
     public function form(): void
     {
+        $errors = [];
+        $old = [];
+        $created = isset($_GET['created']);
+
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
+            $old = $_POST;
+
+            try {
+                $assetModel = null;
+                $codeExists = static function (string $code) use (&$assetModel): bool {
+                    $assetModel ??= new Asset();
+                    return $assetModel->codeExists($code);
+                };
+                $result = AssetValidator::validate($_POST, $codeExists);
+                $errors = $result['errors'];
+
+                if ($errors === []) {
+                    $assetModel->create($result['data']);
+                    $this->redirect('index.php?route=form&created=1');
+                }
+            } catch (PDOException $e) {
+                error_log('[AssetFlow] ' . $e->getMessage());
+                $errors['global'] = 'Enregistrement impossible : base de données indisponible.';
+            }
+        }
+
         $this->render('form/index', [
-            'pageTitle' => 'Inventaire du Parc Matériel',
+            'pageTitle' => 'Enregistrer un matériel',
+            'errors' => $errors,
+            'old' => $old,
+            'created' => $created,
+            'types' => AssetValidator::TYPES,
         ]);
     }
 }

@@ -1,144 +1,97 @@
 <?php
 declare(strict_types=1);
 
-final class CatalogueService
+require_once __DIR__ . '/../config/config.php';
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../app/Models/BaseModel.php';
+require_once __DIR__ . '/../app/Models/Asset.php';
+require_once __DIR__ . '/../app/Services/AssetValidator.php';
+
+use App\Models\Asset;
+use App\Services\AssetValidator;
+
+$ok = 0;
+$ko = 0;
+
+function verifier(bool $condition, string $nom): void
 {
-    private const TYPES_VALIDES = ['laptop', 'ecran', 'smartphone', 'accessoire'];
-
-    public static function validerCode(string $code): bool
-    {
-        return preg_match('/^AST-[0-9]{5}$/', $code) === 1;
-    }
-
-    /**
-     * @param array{code: string, type: string, date_achat: string, valeur: float|int} $data
-     * @throws InvalidArgumentException
-     */
-    public static function validerCreationAsset(array $data): bool
-    {
-        if (!self::validerCode((string) ($data['code'] ?? ''))) {
-            throw new InvalidArgumentException('Code équipement invalide (attendu : AST-00000).');
-        }
-
-        if (!in_array((string) ($data['type'] ?? ''), self::TYPES_VALIDES, true)) {
-            throw new InvalidArgumentException('Type équipement invalide.');
-        }
-
-        if (strtotime((string) ($data['date_achat'] ?? '')) === false) {
-            throw new InvalidArgumentException('Date d\'achat invalide.');
-        }
-
-        if (!isset($data['valeur']) || !is_numeric($data['valeur']) || (float) $data['valeur'] <= 0) {
-            throw new InvalidArgumentException('La valeur d\'achat doit être strictement positive.');
-        }
-
-        return true;
-    }
-
-    public static function verifierMiseAuRebut(?string $motifRebut): string
-    {
-        $motifNettoye = trim((string) $motifRebut);
-        if ($motifNettoye === '') {
-            throw new InvalidArgumentException('Le motif de mise au rebut est obligatoire.');
-        }
-
-        return 'rebut';
+    global $ok, $ko;
+    if ($condition) {
+        echo "réussi : $nom\n";
+        $ok++;
+    } else {
+        echo "RATÉ   : $nom\n";
+        $ko++;
     }
 }
 
-function assertTrue(bool $condition, string $message): void
+function donneesValides(array $surcharge = []): array
 {
-    if (!$condition) {
-        throw new RuntimeException("ÉCHEC : " . $message);
-    }
+    return array_merge([
+        'code_inventaire' => 'AST-00101',
+        'designation' => 'Dell Latitude 7440',
+        'type' => 'laptop',
+        'date_achat' => '2026-11-15',
+        'valeur_achat' => '1199.99',
+    ], $surcharge);
 }
 
-function assertSame(mixed $attendu, mixed $reel, string $message): void
+function erreurs(array $surcharge, ?callable $existe = null): array
 {
-    if ($attendu !== $reel) {
-        $attenduStr = var_export($attendu, true);
-        $reelStr = var_export($reel, true);
-        throw new RuntimeException("ÉCHEC ($message) : attendu $attenduStr, obtenu $reelStr.");
-    }
+    return AssetValidator::validate(donneesValides($surcharge), $existe)['errors'];
 }
 
-function assertThrows(callable $callback, string $expectedExceptionClass, string $message): void
-{
-    try {
-        $callback();
-    } catch (Throwable $e) {
-        if ($e instanceof $expectedExceptionClass) {
-            return;
-        }
-        throw new RuntimeException("ÉCHEC ($message) : exception " . $e::class . " levée au lieu de $expectedExceptionClass.");
-    }
-    throw new RuntimeException("ÉCHEC ($message) : aucune exception levée.");
+verifier(erreurs([]) === [], 'un matériel valide ne produit aucune erreur');
+verifier(isset(erreurs(['code_inventaire' => 'AST-12'])['code_inventaire']), 'code AST-12 rejeté');
+verifier(isset(erreurs(['code_inventaire' => 'XXX-00001'])['code_inventaire']), 'mauvais préfixe rejeté');
+verifier(isset(erreurs(['code_inventaire' => 'AST-000011'])['code_inventaire']), '6 chiffres rejetés');
+verifier(erreurs(['code_inventaire' => ' ast-00101 ']) === [], 'code en minuscules et avec espaces normalisé');
+verifier(isset(erreurs([], static fn(string $c): bool => true)['code_inventaire']), 'code déjà en base rejeté');
+verifier(isset(erreurs(['type' => 'tablette'])['type']), 'type inconnu rejeté');
+foreach (['laptop', 'ecran', 'smartphone', 'accessoire'] as $t) {
+    verifier(erreurs(['type' => $t]) === [], "type $t accepté");
 }
+verifier(isset(erreurs(['date_achat' => '2026-02-30'])['date_achat']), 'date inexistante rejetée');
+verifier(isset(erreurs(['date_achat' => ''])['date_achat']), 'date vide rejetée');
+verifier(isset(erreurs(['valeur_achat' => '0'])['valeur_achat']), 'valeur 0 rejetée');
+verifier(isset(erreurs(['valeur_achat' => '-5'])['valeur_achat']), 'valeur négative rejetée');
+verifier(isset(erreurs(['valeur_achat' => 'abc'])['valeur_achat']), 'valeur non numérique rejetée');
+verifier(erreurs(['valeur_achat' => '1199,99']) === [], 'virgule décimale acceptée');
+verifier(isset(erreurs(['designation' => '   '])['designation']), 'désignation vide rejetée');
+verifier(isset(erreurs(['designation' => str_repeat('a', 151)])['designation']), 'désignation trop longue rejetée');
 
+$pdo = new PDO('sqlite::memory:', null, null, [
+    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+]);
+$pdo->exec("CREATE TABLE assets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    code_inventaire TEXT NOT NULL UNIQUE,
+    designation TEXT NOT NULL,
+    type TEXT NOT NULL,
+    statut TEXT NOT NULL DEFAULT 'disponible',
+    valeur_achat REAL NOT NULL DEFAULT 0,
+    date_achat TEXT NOT NULL
+)");
 
-$codeOk = 'AST-00101';
+$model = new Asset($pdo);
+verifier($model->codeExists('AST-00101') === false, 'code absent avant insertion');
 
+$resultat = AssetValidator::validate(donneesValides(), [$model, 'codeExists']);
+$id = $model->create($resultat['data']);
+verifier($id > 0, 'create() retourne un identifiant');
 
-$estValide = CatalogueService::validerCode($codeOk);
+$ligne = $pdo->query('SELECT * FROM assets WHERE id = ' . $id)->fetch();
+verifier($ligne['statut'] === 'disponible', 'le matériel créé est « disponible »');
+verifier($ligne['code_inventaire'] === 'AST-00101' && (float) $ligne['valeur_achat'] === 1199.99, 'les données sont bien persistées');
+verifier($model->codeExists('AST-00101') === true, 'code présent après insertion');
+verifier(isset(AssetValidator::validate(donneesValides(), [$model, 'codeExists'])['errors']['code_inventaire']), 'un doublon est refusé via la base');
 
+$model->create(AssetValidator::validate(donneesValides([
+    'code_inventaire' => 'AST-00102',
+    'designation' => "x'); DROP TABLE assets;--",
+]))['data']);
+verifier((int) $pdo->query('SELECT COUNT(*) FROM assets')->fetchColumn() === 2, 'tentative d\'injection SQL neutralisée');
 
-assertTrue($estValide === true, 'AST-00101 doit correspondre à ^AST-[0-9]{5}$.');
-
-
-$codeKo = 'AST-12';
-
-
-$estInvalide = CatalogueService::validerCode($codeKo);
-
-
-assertTrue($estInvalide === false, 'AST-12 doit être rejeté.');
-
-
-$payloadValide = [
-    'code' => 'AST-00010',
-    'type' => 'laptop',
-    'date_achat' => '2026-11-15',
-    'valeur' => 1199.99,
-];
-
-
-$creationOk = CatalogueService::validerCreationAsset($payloadValide);
-
-
-assertTrue($creationOk === true, 'Un équipement valide doit passer la validation.');
-
-
-$payloadValeurInvalide = [
-    'code' => 'AST-00011',
-    'type' => 'ecran',
-    'date_achat' => '2026-11-15',
-    'valeur' => 0,
-];
-
-
-assertThrows(
-    static fn() => CatalogueService::validerCreationAsset($payloadValeurInvalide),
-    InvalidArgumentException::class,
-    'Une valeur d\'achat nulle ou négative doit lever InvalidArgumentException.'
-);
-
-
-$motif = 'Écran fissuré irréparable';
-
-
-$statutFinal = CatalogueService::verifierMiseAuRebut($motif);
-
-
-assertSame('rebut', $statutFinal, 'Le statut doit passer à rebut lorsqu\'un motif est fourni.');
-
-
-$motifVide = '   ';
-
-
-assertThrows(
-    static fn() => CatalogueService::verifierMiseAuRebut($motifVide),
-    InvalidArgumentException::class,
-    'Une mise au rebut sans motif doit lever InvalidArgumentException.'
-);
-
-echo "OK : Tous les tests unitaires du Module 1 ont réussi.\n";
+echo "\n$ok réussis, $ko ratés\n";
+exit($ko === 0 ? 0 : 1);
