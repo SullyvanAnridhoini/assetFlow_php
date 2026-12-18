@@ -49,7 +49,8 @@
                         <?php foreach ($assets as $asset): ?>
                             <tr class="hover:bg-slate-50 transition">
                                 <td class="px-6 py-4 font-mono font-medium text-slate-900">
-                                    <?= e($asset['code_inventaire']) ?>
+                                    <a href="index.php?route=asset&id=<?= (int) $asset['id'] ?>"
+                                        class="text-brand-600 hover:underline"><?= e($asset['code_inventaire']) ?></a>
                                 </td>
                                 <td class="px-6 py-4 text-slate-800 font-medium">
                                     <?= e($asset['designation']) ?>

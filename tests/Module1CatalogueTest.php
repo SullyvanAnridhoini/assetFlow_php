@@ -71,9 +71,20 @@ $pdo->exec("CREATE TABLE assets (
     type TEXT NOT NULL,
     statut TEXT NOT NULL DEFAULT 'disponible',
     valeur_achat REAL NOT NULL DEFAULT 0,
-    date_achat TEXT NOT NULL
+    date_achat TEXT NOT NULL,
+    motif_rebut TEXT NULL,
+    created_at TEXT NULL
 )");
 
+$pdo->exec("CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, nom TEXT, prenom TEXT, email TEXT)");
+$pdo->exec("CREATE TABLE assignments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    asset_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL,
+    date_debut TEXT,
+    date_fin_prevue TEXT,
+    date_restitution TEXT NULL
+)");
 $model = new Asset($pdo);
 verifier($model->codeExists('AST-00101') === false, 'code absent avant insertion');
 
@@ -92,6 +103,22 @@ $model->create(AssetValidator::validate(donneesValides([
     'designation' => "x'); DROP TABLE assets;--",
 ]))['data']);
 verifier((int) $pdo->query('SELECT COUNT(*) FROM assets')->fetchColumn() === 2, 'tentative d\'injection SQL neutralisée');
+
+verifier(AssetValidator::validateMotif('')['error'] !== null, 'motif vide refusé');
+verifier(AssetValidator::validateMotif('   ab ')['error'] !== null, 'motif trop court refusé');
+verifier(AssetValidator::validateMotif(str_repeat('a', 256))['error'] !== null, 'motif trop long refusé');
+verifier(AssetValidator::validateMotif('  Écran cassé  ') === ['error' => null, 'motif' => 'Écran cassé'], 'motif valide accepté et nettoyé');
+
+verifier($model->archive($id, 'Carte mère hors service') === true, 'archive() met le matériel au rebut');
+$ligne = $pdo->query('SELECT * FROM assets WHERE id = ' . $id)->fetch();
+verifier($ligne['statut'] === 'rebut' && $ligne['motif_rebut'] === 'Carte mère hors service', 'statut rebut et motif enregistrés');
+verifier((int) $pdo->query('SELECT COUNT(*) FROM assets')->fetchColumn() === 2, 'archivage logique : la ligne est conservée');
+verifier($model->archive($id, 'Deuxième tentative') === false, 'un matériel déjà au rebut ne peut pas être ré-archivé');
+verifier($model->archive(9999, 'Inconnu') === false, 'archivage d\'un id inconnu refusé');
+$pdo->exec("UPDATE assets SET statut = 'attribue' WHERE code_inventaire = 'AST-00102'");
+$idAttribue = (int) $pdo->query("SELECT id FROM assets WHERE code_inventaire = 'AST-00102'")->fetchColumn();
+verifier($model->archive($idAttribue, 'Tentative sur attribué') === false, 'un matériel attribué ne peut pas être mis au rebut');
+verifier($model->findById($id)['statut'] === 'rebut', 'findById reflète le statut rebut');
 
 echo "\n$ok réussis, $ko ratés\n";
 exit($ko === 0 ? 0 : 1);

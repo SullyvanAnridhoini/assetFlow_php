@@ -9,6 +9,24 @@ final class AssetValidator
     public const CODE_PATTERN = '/^AST-[0-9]{5}$/';
     private const VALEUR_MAX = 99999999.99;
 
+    public const MOTIF_MIN = 5;
+    public const MOTIF_MAX = 255;
+
+    public static function validateMotif(mixed $motif): array
+    {
+        $motif = trim((string) $motif);
+        $longueur = mb_strlen($motif);
+
+        if ($longueur < self::MOTIF_MIN) {
+            return ['error' => 'Le motif de mise au rebut est obligatoire (' . self::MOTIF_MIN . ' caractères minimum).', 'motif' => $motif];
+        }
+        if ($longueur > self::MOTIF_MAX) {
+            return ['error' => 'Le motif ne doit pas dépasser ' . self::MOTIF_MAX . ' caractères.', 'motif' => $motif];
+        }
+
+        return ['error' => null, 'motif' => $motif];
+    }
+
     public static function validate(array $input, ?callable $codeExists = null): array
     {
         $errors = [];

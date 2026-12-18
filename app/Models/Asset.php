@@ -59,6 +59,22 @@ class Asset extends BaseModel
         return $asset ?: null;
     }
 
+    public function archive(int $id, string $motif): bool
+    {
+        $sql = "
+            UPDATE assets
+            SET statut = 'rebut', motif_rebut = :motif
+            WHERE id = :id AND statut IN ('disponible', 'maintenance')
+        ";
+
+        $stmt = $this->db->prepare($sql);
+        $stmt->bindValue(':motif', $motif, PDO::PARAM_STR);
+        $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+        $stmt->execute();
+
+        return $stmt->rowCount() === 1;
+    }
+
     public function codeExists(string $code): bool
     {
         $stmt = $this->db->prepare('SELECT 1 FROM assets WHERE code_inventaire = :code LIMIT 1');

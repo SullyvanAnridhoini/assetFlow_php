@@ -91,6 +91,68 @@ class HomeController extends BaseController
         ]);
     }
 
+    public function view(): void
+    {
+        $this->renderFiche([], '', isset($_GET['archived']));
+    }
+
+    public function archive(): void
+    {
+        if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'POST') {
+            $this->redirect('index.php?route=assets');
+        }
+
+        $id = $this->assetId();
+        $check = AssetValidator::validateMotif($_POST['motif_rebut'] ?? '');
+        $errors = [];
+
+        if ($check['error'] !== null) {
+            $errors['motif_rebut'] = $check['error'];
+        } else {
+            try {
+                if ((new Asset())->archive($id, $check['motif'])) {
+                    $this->redirect('index.php?route=asset&id=' . $id . '&archived=1');
+                }
+                $errors['global'] = 'Mise au rebut impossible : le matériel est introuvable, déjà au rebut ou actuellement attribué.';
+            } catch (PDOException $e) {
+                error_log('[AssetFlow] ' . $e->getMessage());
+                $errors['global'] = 'Mise au rebut impossible : base de données indisponible.';
+            }
+        }
+
+        $this->renderFiche($errors, $check['motif'], false);
+    }
+
+    private function assetId(): int
+    {
+        return (int) filter_var($_GET['id'] ?? 0, FILTER_VALIDATE_INT, ['options' => ['default' => 0, 'min_range' => 1]]);
+    }
+
+    private function renderFiche(array $errors, string $motif, bool $archived): void
+    {
+        $asset = null;
+
+        try {
+            $id = $this->assetId();
+            $asset = $id > 0 ? (new Asset())->findById($id) : null;
+        } catch (PDOException $e) {
+            error_log('[AssetFlow] ' . $e->getMessage());
+            $errors['global'] = 'Base de données indisponible.';
+        }
+
+        if ($asset === null && !isset($errors['global'])) {
+            http_response_code(404);
+        }
+
+        $this->render('assets/show', [
+            'pageTitle' => 'Fiche matériel',
+            'asset' => $asset,
+            'errors' => $errors,
+            'motif' => $motif,
+            'archived' => $archived,
+        ]);
+    }
+
     public function form(): void
     {
         $errors = [];
